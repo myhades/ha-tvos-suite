@@ -1,0 +1,130 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "连接 tvOS Suite",
+        "description": "输入设备的地址。",
+        "data": {
+          "host": "IP 地址或主机名",
+          "port": "端口"
+        }
+      },
+      "discovery_confirm": {
+        "title": "发现 tvOS Suite",
+        "description": "是否与 {name} 配对？"
+      },
+      "reauth_confirm": {
+        "title": "重新配对",
+        "description": "在 {name} 上显示新的代码。"
+      },
+      "code": {
+        "title": "输入代码",
+        "description": "输入 {name} 上显示的六位代码。",
+        "data": {
+          "code": "代码"
+        }
+      },
+      "entities": {
+        "title": "公开实体",
+        "description": "这台设备只能使用你在此处选择的实体。",
+        "data": {
+          "scenes": "场景和脚本",
+          "cameras": "摄像头"
+        }
+      },
+      "reconfigure": {
+        "title": "更新接收端地址",
+        "description": "输入这台已配对设备的新地址和端口。",
+        "data": {
+          "host": "IP 地址或主机名",
+          "port": "端口"
+        }
+      },
+      "nearby_accessories": {
+        "title": "{camera}",
+        "description": "选择在观看此摄像头时可控制的附近配件。",
+        "data": {
+          "nearby_accessories": "附近的配件"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "无法连接到 tvOS Suite。",
+      "pairing_busy": "设备上已有配对请求正在等待确认。",
+      "invalid_code": "输入设备上显示的六位代码。",
+      "invalid_accessory": "请选择支持开关控制的配件。"
+    },
+    "abort": {
+      "already_configured": "这台设备已经配置。",
+      "cannot_connect": "无法连接到 tvOS Suite。",
+      "pairing_busy": "设备上已有配对请求。",
+      "pairing_expired": "配对已过期或在设备上取消。",
+      "wrong_device": "此地址对应另一台 tvOS Suite 设备。",
+      "reauth_successful": "设备已重新配对。",
+      "reconfigure_successful": "接收端地址已更新。"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "已公开的实体",
+        "data": {
+          "scenes": "场景和脚本",
+          "cameras": "摄像头"
+        }
+      },
+      "nearby_accessories": {
+        "title": "{camera}",
+        "description": "选择在观看此摄像头时可控制的附近配件。",
+        "data": {
+          "nearby_accessories": "附近的配件"
+        }
+      }
+    },
+    "error": {
+      "invalid_accessory": "请选择支持开关控制的配件。"
+    }
+  },
+  "services": {
+    "notify": {
+      "name": "发送通知",
+      "description": "在已配对的设备上显示通知。",
+      "fields": {
+        "device_id": {
+          "name": "设备",
+          "description": "配对多台设备时必须选择。"
+        },
+        "content": {
+          "name": "内容",
+          "description": "要显示的文字。"
+        },
+        "icon": {
+          "name": "图标",
+          "description": "图标名称或 Unicode 图形。"
+        },
+        "duration": {
+          "name": "时长",
+          "description": "通知在屏幕上停留的时间。"
+        }
+      }
+    },
+    "doorbell": {
+      "name": "发送门铃通知",
+      "description": "先显示快照，然后打开摄像头直播。",
+      "fields": {
+        "device_id": {
+          "name": "设备",
+          "description": "配对多台设备时必须选择。"
+        },
+        "camera_entity_id": {
+          "name": "摄像头",
+          "description": "必须先向这台设备公开此摄像头。"
+        },
+        "snapshot": {
+          "name": "快照",
+          "description": "HA www 或媒体目录中的 JPEG/PNG、图片数据 URL，或填 camera 现场抓图。"
+        }
+      }
+    }
+  }
+}

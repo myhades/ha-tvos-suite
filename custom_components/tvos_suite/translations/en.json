@@ -1,0 +1,130 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to tvOS Suite",
+        "description": "Enter the address of the device.",
+        "data": {
+          "host": "IP address or host name",
+          "port": "Port"
+        }
+      },
+      "discovery_confirm": {
+        "title": "Found tvOS Suite",
+        "description": "Pair with {name}?"
+      },
+      "reauth_confirm": {
+        "title": "Pair again",
+        "description": "Show a new pairing code on {name}."
+      },
+      "code": {
+        "title": "Enter the pairing code",
+        "description": "Enter the six-digit code shown on {name}.",
+        "data": {
+          "code": "Pairing code"
+        }
+      },
+      "entities": {
+        "title": "Expose entities",
+        "description": "These are the only entities this device can access.",
+        "data": {
+          "scenes": "Scenes and scripts",
+          "cameras": "Cameras"
+        }
+      },
+      "reconfigure": {
+        "title": "Update receiver address",
+        "description": "Enter the new address and port of this paired device.",
+        "data": {
+          "host": "IP address or host name",
+          "port": "Port"
+        }
+      },
+      "nearby_accessories": {
+        "title": "{camera}",
+        "description": "Choose the nearby accessories you can control while viewing this camera.",
+        "data": {
+          "nearby_accessories": "Nearby Accessories"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not connect to tvOS Suite.",
+      "pairing_busy": "A pairing request is already open. Try again when it closes.",
+      "invalid_code": "Enter the six-digit code shown on the device.",
+      "invalid_accessory": "Choose accessories that support turning on and off."
+    },
+    "abort": {
+      "already_configured": "This device is already configured.",
+      "cannot_connect": "Could not connect to tvOS Suite.",
+      "pairing_busy": "A pairing request is already open.",
+      "pairing_expired": "The pairing request expired or was cancelled on the device.",
+      "wrong_device": "This address belongs to a different tvOS Suite device.",
+      "reauth_successful": "The device was paired again.",
+      "reconfigure_successful": "The receiver address was updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Exposed entities",
+        "data": {
+          "scenes": "Scenes and scripts",
+          "cameras": "Cameras"
+        }
+      },
+      "nearby_accessories": {
+        "title": "{camera}",
+        "description": "Choose the nearby accessories you can control while viewing this camera.",
+        "data": {
+          "nearby_accessories": "Nearby Accessories"
+        }
+      }
+    },
+    "error": {
+      "invalid_accessory": "Choose accessories that support turning on and off."
+    }
+  },
+  "services": {
+    "notify": {
+      "name": "Send notification",
+      "description": "Show a notification on a paired tvOS Suite device.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "Required when more than one device is paired."
+        },
+        "content": {
+          "name": "Content",
+          "description": "The notification text."
+        },
+        "icon": {
+          "name": "Icon",
+          "description": "An SF Symbols name."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "How long the notification remains on screen."
+        }
+      }
+    },
+    "doorbell": {
+      "name": "Send doorbell notification",
+      "description": "Show a snapshot first, then open the exposed camera live.",
+      "fields": {
+        "device_id": {
+          "name": "Device",
+          "description": "Required when more than one device is paired."
+        },
+        "camera_entity_id": {
+          "name": "Camera",
+          "description": "The camera must be exposed to this device first."
+        },
+        "snapshot": {
+          "name": "Snapshot",
+          "description": "Use camera for a fresh still, a JPEG or PNG in HA www or media, or an image data URL."
+        }
+      }
+    }
+  }
+}

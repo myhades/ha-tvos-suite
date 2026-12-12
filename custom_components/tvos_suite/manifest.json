@@ -1,0 +1,27 @@
+{
+  "domain": "tvos_suite",
+  "name": "tvOS Suite",
+  "codeowners": [
+    "@myhades"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "camera",
+    "http",
+    "ssdp"
+  ],
+  "documentation": "https://github.com/myhades/ha-tvos-suite",
+  "integration_type": "device",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/myhades/ha-tvos-suite/issues",
+  "requirements": [],
+  "ssdp": [
+    {
+      "st": "urn:tvos-suite:device:Launcher:1"
+    },
+    {
+      "nt": "urn:tvos-suite:device:Launcher:1"
+    }
+  ],
+  "version": "0.1.0"
+}
