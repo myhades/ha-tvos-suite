@@ -271,14 +271,14 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         choices = [item for item in runtime.devices.values()
                    if device_id is None or item.device_id == device_id]
         if len(choices) != 1:
-            raise HomeAssistantError("Select one paired tvOS Suite device.")
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="select_device")
         return choices[0]
 
     async def send(device, endpoint, payload):
         try:
             await device.receiver.request(endpoint, payload)
         except (DeviceError, aiohttp.ClientError, OSError, TimeoutError) as error:
-            raise HomeAssistantError("The tvOS Suite device did not accept the notification.") from error
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="notification_rejected") from error
 
     async def notify(call: ServiceCall):
         await send(selected(call), "notify",
@@ -288,7 +288,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         device = selected(call)
         entity_id = call.data["camera_entity_id"]
         if entity_id not in device.exposed_cameras:
-            raise HomeAssistantError("Expose this camera in the selected device's integration options first.")
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="camera_not_exposed")
         snapshot = await read_snapshot(hass, entity_id, call.data["snapshot"])
         state = hass.states.get(entity_id)
         await send(device, "doorbell", {
@@ -351,11 +351,11 @@ async def read_snapshot(hass, entity_id, source):
     elif source.startswith(("data:image/jpeg;base64,", "data:image/png;base64,")):
         encoded = source.partition(",")[2]
         if len(encoded) > (MAX_SNAPSHOT * 4 // 3 + 8):
-            raise HomeAssistantError("Snapshot is too large.")
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="snapshot_too_large")
         try:
             data = base64.b64decode(encoded, validate=True)
         except ValueError as error:
-            raise HomeAssistantError("Invalid snapshot data.") from error
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="invalid_snapshot") from error
     else:
         def read_local():
             roots = [Path(hass.config.path("www")), *(Path(p) for p in hass.config.media_dirs.values())]
@@ -368,9 +368,9 @@ async def read_snapshot(hass, entity_id, source):
         try:
             data = await hass.async_add_executor_job(read_local)
         except (OSError, ValueError) as error:
-            raise HomeAssistantError("Use a JPEG or PNG snapshot from the HA www or media folder.") from error
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="snapshot_source") from error
     if len(data) > MAX_SNAPSHOT or not data.startswith((b"\xff\xd8", b"\x89PNG\r\n\x1a\n")):
-        raise HomeAssistantError("The snapshot must be a JPEG or PNG no larger than 4 MiB.")
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="snapshot_format")
     return data
 
 

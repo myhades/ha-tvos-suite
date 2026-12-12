@@ -33,7 +33,7 @@
         }
       },
       "reconfigure": {
-        "title": "Update receiver address",
+        "title": "Update device address",
         "description": "Enter the new address and port of this paired device.",
         "data": {
           "host": "IP address or host name",
@@ -61,7 +61,7 @@
       "pairing_expired": "The pairing request expired or was cancelled on the device.",
       "wrong_device": "This address belongs to a different tvOS Suite device.",
       "reauth_successful": "The device was paired again.",
-      "reconfigure_successful": "The receiver address was updated."
+      "reconfigure_successful": "The device address was updated."
     }
   },
   "options": {
@@ -125,6 +125,29 @@
           "description": "Use camera for a fresh still, a JPEG or PNG in HA www or media, or an image data URL."
         }
       }
+    }
+  },
+  "exceptions": {
+    "select_device": {
+      "message": "Select one paired tvOS Suite device."
+    },
+    "notification_rejected": {
+      "message": "The tvOS Suite device did not accept the notification."
+    },
+    "camera_not_exposed": {
+      "message": "Expose this camera in the selected device's integration options first."
+    },
+    "snapshot_too_large": {
+      "message": "Snapshot is too large."
+    },
+    "invalid_snapshot": {
+      "message": "Invalid snapshot data."
+    },
+    "snapshot_source": {
+      "message": "Use a JPEG or PNG snapshot from the HA www or media folder."
+    },
+    "snapshot_format": {
+      "message": "The snapshot must be a JPEG or PNG no larger than 4 MiB."
     }
   }
 }
