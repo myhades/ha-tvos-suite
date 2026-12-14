@@ -17,7 +17,7 @@ from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.helpers import selector
 
 from . import (
-    CAMERAS, DEFAULT_PORT, DOMAIN, NEARBY_ACCESSORIES, SCENES,
+    CAMERAS, DEFAULT_PORT, DOMAIN, MAX_CAMERAS, NEARBY_ACCESSORIES, SCENES, WEATHER,
     DeviceError, Receiver, fingerprint, is_power_accessory,
 )
 
@@ -38,17 +38,26 @@ def normalize_host(value):
 class NearbyAccessorySteps:
     """Collect a separate, optional assignment for each camera."""
 
-    async def start_accessories(self, user_input, current):
+    async def start_accessories(self, user_input, current, step_id):
         self.entities = {key: list(dict.fromkeys(user_input.get(key, ()))) for key in (SCENES, CAMERAS)}
+        if len(self.entities[CAMERAS]) > MAX_CAMERAS:
+            return self.async_show_form(
+                step_id=step_id, data_schema=entities_schema(user_input),
+                errors={CAMERAS: "too_many_cameras"},
+            )
+        if user_input.get(WEATHER):
+            self.entities[WEATHER] = user_input[WEATHER]
         self.previous_accessories = current.get(NEARBY_ACCESSORIES, {})
         self.assignments = {}
+        self.previous_streams = current.get("fallback_streams", {})
+        self.streams = {}
         self.camera_step = 0
         return await self.async_step_nearby_accessories()
 
     async def async_step_nearby_accessories(self, user_input=None):
         cameras = self.entities[CAMERAS]
         if self.camera_step == len(cameras):
-            return self.finish_entities({**self.entities, NEARBY_ACCESSORIES: self.assignments})
+            return self.finish_entities({**self.entities, NEARBY_ACCESSORIES: self.assignments, "fallback_streams": self.streams})
         camera_id = cameras[self.camera_step]
         previous = self.previous_accessories.get(camera_id, [])
         eligible = {state.entity_id for state in self.hass.states.async_all()
@@ -57,18 +66,25 @@ class NearbyAccessorySteps:
         errors = {}
         if user_input is not None:
             selected = list(dict.fromkeys(user_input.get(NEARBY_ACCESSORIES, ())))
-            if all(entity_id in eligible for entity_id in selected):
+            stream = user_input.get("fallback_stream", "").strip()
+            if stream and not re.fullmatch(r"[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,127}", stream):
+                errors["fallback_stream"] = "invalid_stream"
+            elif all(entity_id in eligible for entity_id in selected):
+                if stream:
+                    self.streams[camera_id] = stream
                 if selected:
                     self.assignments[camera_id] = selected
                 self.camera_step += 1
                 return await self.async_step_nearby_accessories()
-            errors[NEARBY_ACCESSORIES] = "invalid_accessory"
+            else:
+                errors[NEARBY_ACCESSORIES] = "invalid_accessory"
         state = self.hass.states.get(camera_id)
         schema = {
             vol.Optional(NEARBY_ACCESSORIES, default=previous): selector.EntitySelector(
                 selector.EntitySelectorConfig(include_entities=sorted(eligible), multiple=True)
             )
         } if eligible else {}
+        schema[vol.Optional("fallback_stream", default=self.previous_streams.get(camera_id, ""))] = str
         return self.async_show_form(
             step_id="nearby_accessories", data_schema=vol.Schema(schema), errors=errors,
             description_placeholders={"camera": state.name if state else camera_id},
@@ -234,7 +250,7 @@ class TvOSSuiteConfigFlow(NearbyAccessorySteps, config_entries.ConfigFlow, domai
 
     async def async_step_entities(self, user_input=None):
         if user_input is not None:
-            return await self.start_accessories(user_input, {})
+            return await self.start_accessories(user_input, {}, "entities")
         return self.async_show_form(step_id="entities", data_schema=entities_schema({}))
 
     def finish_entities(self, options):
@@ -254,13 +270,15 @@ def entities_schema(current):
             selector.EntitySelectorConfig(domain=["scene", "script"], multiple=True)),
         vol.Optional(CAMERAS, default=current.get(CAMERAS, [])): selector.EntitySelector(
             selector.EntitySelectorConfig(domain="camera", multiple=True)),
+        vol.Optional(WEATHER, description={"suggested_value": current[WEATHER]} if current.get(WEATHER) else {}):
+            selector.EntitySelector(selector.EntitySelectorConfig(domain="weather", multiple=False)),
     })
 
 
 class TvOSSuiteOptionsFlow(NearbyAccessorySteps, config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
         if user_input is not None:
-            return await self.start_accessories(user_input, self.config_entry.options)
+            return await self.start_accessories(user_input, self.config_entry.options, "init")
         return self.async_show_form(step_id="init", data_schema=entities_schema(self.config_entry.options))
 
     def finish_entities(self, options):

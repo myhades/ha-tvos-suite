@@ -29,7 +29,8 @@
         "description": "这台设备只能使用你在此处选择的实体。",
         "data": {
           "scenes": "场景和脚本",
-          "cameras": "摄像头"
+          "cameras": "摄像头",
+          "weather": "天气"
         }
       },
       "reconfigure": {
@@ -44,7 +45,8 @@
         "title": "{camera}",
         "description": "选择在观看此摄像头时可控制的附近配件。",
         "data": {
-          "nearby_accessories": "附近配件"
+          "nearby_accessories": "附近配件",
+          "fallback_stream": "备用视频流（本机 RTSP 流名称）"
         }
       }
     },
@@ -52,7 +54,9 @@
       "cannot_connect": "无法连接到 tvOS Suite。",
       "pairing_busy": "设备上已有配对请求正在等待确认。",
       "invalid_code": "输入设备上显示的六位代码。",
-      "invalid_accessory": "请选择支持开关控制的配件。"
+      "too_many_cameras": "最多可选择 9 个摄像头。",
+      "invalid_accessory": "请选择支持开关控制的配件。",
+      "invalid_stream": "请输入流名称，不要输入完整网址。"
     },
     "abort": {
       "already_configured": "这台设备已经配置。",
@@ -70,19 +74,23 @@
         "title": "已公开的实体",
         "data": {
           "scenes": "场景和脚本",
-          "cameras": "摄像头"
+          "cameras": "摄像头",
+          "weather": "天气"
         }
       },
       "nearby_accessories": {
         "title": "{camera}",
         "description": "选择在观看此摄像头时可控制的附近配件。",
         "data": {
-          "nearby_accessories": "附近配件"
+          "nearby_accessories": "附近配件",
+          "fallback_stream": "备用视频流（本机 RTSP 流名称）"
         }
       }
     },
     "error": {
-      "invalid_accessory": "请选择支持开关控制的配件。"
+      "too_many_cameras": "最多可选择 9 个摄像头。",
+      "invalid_accessory": "请选择支持开关控制的配件。",
+      "invalid_stream": "请输入流名称，不要输入完整网址。"
     }
   },
   "services": {
@@ -93,6 +101,10 @@
         "device_id": {
           "name": "设备",
           "description": "配对多台设备时必须选择。"
+        },
+        "title": {
+          "name": "标题",
+          "description": "显示在正文上方。留空时只显示正文。"
         },
         "content": {
           "name": "内容",
@@ -122,7 +134,11 @@
         },
         "snapshot": {
           "name": "快照",
-          "description": "HA www 或媒体目录中的 JPEG/PNG、图片数据 URL，或填 camera 现场抓图。"
+          "description": "媒体或者 www 目录中的图片 URL，留空则现场生成快照。"
+        },
+        "duration": {
+          "name": "时长",
+          "description": "显示时长（秒）。再次按铃时重新计时。"
         }
       }
     }

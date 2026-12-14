@@ -29,7 +29,8 @@
         "description": "These are the only entities this device can access.",
         "data": {
           "scenes": "Scenes and scripts",
-          "cameras": "Cameras"
+          "cameras": "Cameras",
+          "weather": "Weather"
         }
       },
       "reconfigure": {
@@ -44,7 +45,8 @@
         "title": "{camera}",
         "description": "Choose the nearby accessories you can control while viewing this camera.",
         "data": {
-          "nearby_accessories": "Nearby Accessories"
+          "nearby_accessories": "Nearby Accessories",
+          "fallback_stream": "Fallback stream (local RTSP stream name)"
         }
       }
     },
@@ -52,7 +54,9 @@
       "cannot_connect": "Could not connect to tvOS Suite.",
       "pairing_busy": "A pairing request is already open. Try again when it closes.",
       "invalid_code": "Enter the six-digit code shown on the device.",
-      "invalid_accessory": "Choose accessories that support turning on and off."
+      "too_many_cameras": "Select up to 9 cameras.",
+      "invalid_accessory": "Choose accessories that support turning on and off.",
+      "invalid_stream": "Enter a stream name without a URL."
     },
     "abort": {
       "already_configured": "This device is already configured.",
@@ -70,19 +74,23 @@
         "title": "Exposed entities",
         "data": {
           "scenes": "Scenes and scripts",
-          "cameras": "Cameras"
+          "cameras": "Cameras",
+          "weather": "Weather"
         }
       },
       "nearby_accessories": {
         "title": "{camera}",
         "description": "Choose the nearby accessories you can control while viewing this camera.",
         "data": {
-          "nearby_accessories": "Nearby Accessories"
+          "nearby_accessories": "Nearby Accessories",
+          "fallback_stream": "Fallback stream (local RTSP stream name)"
         }
       }
     },
     "error": {
-      "invalid_accessory": "Choose accessories that support turning on and off."
+      "too_many_cameras": "Select up to 9 cameras.",
+      "invalid_accessory": "Choose accessories that support turning on and off.",
+      "invalid_stream": "Enter a stream name without a URL."
     }
   },
   "services": {
@@ -93,6 +101,10 @@
         "device_id": {
           "name": "Device",
           "description": "Required when more than one device is paired."
+        },
+        "title": {
+          "name": "Title",
+          "description": "Shown above the message. Leave blank to show only the message."
         },
         "content": {
           "name": "Content",
@@ -122,7 +134,11 @@
         },
         "snapshot": {
           "name": "Snapshot",
-          "description": "Use camera for a fresh still, a JPEG or PNG in HA www or media, or an image data URL."
+          "description": "Image URL from the media or www folder. Leave blank to capture a new snapshot."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "Seconds to display the notification. Ringing again restarts the timer."
         }
       }
     }

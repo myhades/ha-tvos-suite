@@ -4,6 +4,9 @@ notify:
       selector:
         device:
           integration: tvos_suite
+    title:
+      selector:
+        text:
     content:
       required: true
       selector:
@@ -34,7 +37,13 @@ doorbell:
           filter:
             domain: camera
     snapshot:
-      required: true
       selector:
         text:
-
+    duration:
+      default: 30
+      selector:
+        number:
+          min: 1
+          max: 300
+          unit_of_measurement: s
+          mode: box

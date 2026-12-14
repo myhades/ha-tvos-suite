@@ -11,7 +11,7 @@ import logging
 from pathlib import Path
 import secrets
 import ssl
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 import aiohttp
 from aiohttp import web
@@ -22,6 +22,7 @@ from homeassistant.components.climate import ClimateEntityFeature
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.components.media_player import MediaPlayerEntityFeature
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EVENT_CORE_CONFIG_UPDATE
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import config_validation as cv, device_registry as dr, network
@@ -32,7 +33,9 @@ DOMAIN = "tvos_suite"
 DEFAULT_PORT = 47990
 API = "/api/tvos_suite/cameras"
 CAMERAS = "cameras"
+MAX_CAMERAS = 9
 SCENES = "scenes"
+WEATHER = "weather"
 NEARBY_ACCESSORIES = "nearby_accessories"
 MAX_SNAPSHOT = 4 * 1024 * 1024
 _LOGGER = logging.getLogger(__name__)
@@ -80,6 +83,7 @@ def accessory_type(state, entity_id):
     return domain if domain in ("light", "fan", "humidifier", "air_purifier") else "switch"
 
 NOTIFY = vol.Schema({
+    vol.Optional("title", default=""): vol.All(cv.string, vol.Length(max=128)),
     vol.Required("content"): vol.All(cv.string, vol.Length(min=1, max=512)),
     vol.Optional("icon", default="bell.fill"): vol.All(cv.string, vol.Length(max=80)),
     vol.Optional("duration", default=10): vol.All(vol.Coerce(int), vol.Range(min=1, max=300)),
@@ -87,7 +91,8 @@ NOTIFY = vol.Schema({
 })
 DOORBELL = vol.Schema({
     vol.Required("camera_entity_id"): cv.entity_domain("camera"),
-    vol.Required("snapshot"): cv.string,
+    vol.Optional("snapshot", default=""): vol.Any(None, cv.string),
+    vol.Optional("duration", default=30): vol.All(vol.Coerce(int), vol.Range(min=1, max=300)),
     vol.Optional("device_id"): cv.string,
 })
 
@@ -139,6 +144,25 @@ class Receiver:
             return await response.json()
 
 
+def environment(hass, weather_id):
+    """Share only the condition, hemisphere and next solar events in Unix milliseconds."""
+    data = {}
+    latitude = getattr(hass.config, "latitude", None)
+    if type(latitude) in (float, int) and -90 <= latitude <= 90:
+        data["hemisphere"] = "south" if latitude < 0 else "north"
+    weather = hass.states.get(weather_id) if weather_id else None
+    if weather and weather.state not in ("unknown", "unavailable"):
+        data["weather"] = weather.state
+    sun = hass.states.get("sun.sun")
+    if sun and sun.state in ("above_horizon", "below_horizon"):
+        for key, attr in (("sunrise", "next_rising"), ("sunset", "next_setting")):
+            with suppress(ValueError, TypeError, OverflowError, OSError):
+                event = datetime.fromisoformat(sun.attributes.get(attr))
+                if event.tzinfo:
+                    data[key] = int(event.timestamp() * 1000)
+    return data
+
+
 @dataclass
 class PairedDevice:
     entry: ConfigEntry
@@ -146,11 +170,13 @@ class PairedDevice:
     ha_base: str
     device_id: str = ""
     catalog_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
-    accessory_changed: asyncio.Event = field(default_factory=asyncio.Event)
+    ring_locks: dict[str, asyncio.Lock] = field(default_factory=dict)
+    config_changed: asyncio.Event = field(default_factory=asyncio.Event)
+    retry_config: bool = False
 
     @property
     def exposed_cameras(self):
-        return self.entry.options.get(CAMERAS, ())
+        return self.entry.options.get(CAMERAS, ())[:MAX_CAMERAS]
 
     @property
     def exposed_scenes(self):
@@ -166,36 +192,58 @@ class PairedDevice:
                 "type": accessory_type(state, entity_id), "on": accessory_power(hass, state)}
 
     @callback
-    def watch_accessories(self, hass):
+    def watch_config(self, hass):
         entities = {entity for camera_id in self.exposed_cameras for entity in self.nearby(camera_id)}
-        if not entities:
-            return
+        weather_id = self.entry.options.get(WEATHER)
+        entities.add("sun.sun")
+        if weather_id:
+            entities.add(weather_id)
 
         @callback
         def changed(event):
             entity_id = event.data["entity_id"]
-            if self.describe_accessory(hass, entity_id, event.data["old_state"]) != self.describe_accessory(
-                hass, entity_id, event.data["new_state"]
-            ):
-                self.accessory_changed.set()
 
+            def relevant(state):
+                if not state:
+                    return None
+                if entity_id == "sun.sun":
+                    return state.state, state.attributes.get("next_rising"), state.attributes.get("next_setting")
+                if entity_id == weather_id:
+                    return state.state
+                return self.describe_accessory(hass, entity_id, state)
+
+            if relevant(event.data["old_state"]) != relevant(event.data["new_state"]):
+                self.config_changed.set()
+
+        @callback
+        def location_changed(event):
+            self.config_changed.set()
+
+        self.entry.async_on_unload(hass.bus.async_listen(EVENT_CORE_CONFIG_UPDATE, location_changed))
         self.entry.async_on_unload(async_track_state_change_event(hass, entities, changed))
-        self.entry.async_create_background_task(hass, self.publish_accessory_changes(hass),
-                                                f"{DOMAIN}_accessories_{self.entry.entry_id}")
+        self.entry.async_create_background_task(hass, self.publish_changes(hass),
+                                                f"{DOMAIN}_config_{self.entry.entry_id}")
 
-    async def publish_accessory_changes(self, hass):
+    async def publish_changes(self, hass):
         while True:
-            await self.accessory_changed.wait()
+            await self.config_changed.wait()
             await asyncio.sleep(.1)
-            self.accessory_changed.clear()
-            with suppress(DeviceError, aiohttp.ClientError, OSError, TimeoutError):
+            self.config_changed.clear()
+            try:
                 await self.send_catalog(hass)
+            except (DeviceError, aiohttp.ClientError, OSError, TimeoutError):
+                # A dropped update can otherwise leave yesterday's weather until the next change.
+                self.retry_config = True
+
+    def fallback(self, entity_id):
+        stream = self.entry.options.get("fallback_streams", {}).get(entity_id)
+        return f"rtsp://127.0.0.1:8554/{stream}" if stream else None
 
     def urls(self, entity_id):
         path = f"{API}/{self.entry.data['camera_key']}/{entity_id}"
         return {
             "image": self.ha_base + path + "/snapshot",
-            "stream": {"transport": "jpeg-websocket",
+            "stream": {"transport": "jpeg-websocket", "mjpeg": self.ha_base + path + "/live",
                        "url": "ws" + self.ha_base[4:] + path + "/live"},
         }
 
@@ -210,7 +258,9 @@ class PairedDevice:
                                     for entity in self.nearby(e)]
                 } for e in self.exposed_cameras],
                 "scenes": [describe(e) for e in self.exposed_scenes],
+                "environment": environment(hass, self.entry.options.get(WEATHER)),
             })
+            self.retry_config = False
 
     async def toggle_accessory(self, hass, action):
         entity_id = action.get("entity_id")
@@ -229,6 +279,8 @@ class PairedDevice:
                 await self.send_catalog(hass)
                 while True:
                     events = await self.receiver.request("actions", timeout=25)
+                    if self.retry_config:
+                        self.config_changed.set()
                     delay = 1
                     for action in events.get("actions", ()):
                         entity = action.get("entity_id")
@@ -282,20 +334,34 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
     async def notify(call: ServiceCall):
         await send(selected(call), "notify",
-                   {key: call.data[key] for key in ("content", "icon", "duration")})
+                   {key: call.data[key] for key in ("title", "content", "icon", "duration")})
 
     async def doorbell(call: ServiceCall):
         device = selected(call)
         entity_id = call.data["camera_entity_id"]
         if entity_id not in device.exposed_cameras:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="camera_not_exposed")
-        snapshot = await read_snapshot(hass, entity_id, call.data["snapshot"])
-        state = hass.states.get(entity_id)
-        await send(device, "doorbell", {
-            "name": state.name if state else entity_id,
-            "snapshot": base64.b64encode(snapshot).decode("ascii"),
-            "stream": device.urls(entity_id)["stream"],
-        })
+        # Serialize bursts during the first snapshot. Only the receiver knows
+        # whether the user has dismissed an earlier ring.
+        async with device.ring_locks.setdefault(entity_id, asyncio.Lock()):
+            payload = {"camera_id": entity_id, "duration": call.data["duration"]}
+            try:
+                reply = await device.receiver.request("doorbell/renew", payload)
+                if reply.get("renewed"):
+                    return
+            except DeviceError as error:
+                if error.status != 404:
+                    raise HomeAssistantError(translation_domain=DOMAIN, translation_key="notification_rejected") from error
+            except (aiohttp.ClientError, OSError, TimeoutError) as error:
+                raise HomeAssistantError(translation_domain=DOMAIN, translation_key="notification_rejected") from error
+            snapshot = await read_snapshot(hass, entity_id, call.data["snapshot"], device.fallback(entity_id))
+            state = hass.states.get(entity_id)
+            await send(device, "doorbell", {
+                **payload,
+                "name": state.name if state else entity_id,
+                "snapshot": base64.b64encode(snapshot).decode("ascii"),
+                "stream": device.urls(entity_id)["stream"],
+            })
 
     hass.services.async_register(DOMAIN, "notify", notify, schema=NOTIFY)
     hass.services.async_register(DOMAIN, "doorbell", doorbell, schema=DOORBELL)
@@ -323,7 +389,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     device.device_id = registered.id
     hass.data[DOMAIN].devices[entry.entry_id] = device
     entry.async_on_unload(entry.add_update_listener(reload_entry))
-    device.watch_accessories(hass)
+    device.watch_config(hass)
     entry.async_create_background_task(hass, device.listen(hass), f"{DOMAIN}_{entry.entry_id}")
     return True
 
@@ -344,10 +410,31 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         await receiver.request("unpair", {}, timeout=4)
 
 
-async def read_snapshot(hass, entity_id, source):
-    if source == "camera":
-        image = await camera.async_get_image(hass, entity_id, timeout=6, width=960)
-        data = image.content
+async def read_snapshot(hass, entity_id, source, fallback=None):
+    source = (source or "").strip()
+    if not source or source == "camera":
+        try:
+            image = await camera.async_get_image(hass, entity_id, timeout=6, width=960)
+            data = image.content
+        except (HomeAssistantError, TimeoutError):
+            if not fallback:
+                raise
+            data = b""
+        if fallback and not data.startswith((b"\xff\xd8", b"\x89PNG")):
+            process = await asyncio.create_subprocess_exec(
+                "ffmpeg", "-nostdin", "-rtsp_transport", "tcp", "-timeout", "8000000",
+                "-i", fallback, "-an", "-frames:v", "1", "-vf", "scale=960:-2",
+                "-c:v", "mjpeg", "-f", "image2pipe", "pipe:1",
+                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+            try:
+                data, _ = await asyncio.wait_for(process.communicate(), timeout=12)
+            except TimeoutError:
+                data = b""
+            finally:
+                if process.returncode is None:
+                    with suppress(ProcessLookupError):
+                        process.kill()
+                    await process.wait()
     elif source.startswith(("data:image/jpeg;base64,", "data:image/png;base64,")):
         encoded = source.partition(",")[2]
         if len(encoded) > (MAX_SNAPSHOT * 4 // 3 + 8):
@@ -359,7 +446,22 @@ async def read_snapshot(hass, entity_id, source):
     else:
         def read_local():
             roots = [Path(hass.config.path("www")), *(Path(p) for p in hass.config.media_dirs.values())]
-            path = roots[0] / source.removeprefix("/local/") if source.startswith("/local/") else Path(source)
+            url = urlsplit(source)
+            path = Path(source)
+            if url.scheme == "media-source" and url.netloc == "media_source":
+                location = "/media" + unquote(url.path)
+            elif not url.scheme and not url.netloc:
+                location = unquote(url.path)
+            else:
+                raise ValueError("expected a local snapshot URL")
+            if location.startswith("/local/"):
+                path = roots[0] / location.removeprefix("/local/")
+            elif location.startswith("/media/"):
+                name, _, relative = location.removeprefix("/media/").partition("/")
+                if name in hass.config.media_dirs:
+                    path = Path(hass.config.media_dirs[name]) / relative
+                else:
+                    path = Path(location)
             path = path.resolve(strict=True)
             if not any(path.is_relative_to(root.resolve()) for root in roots):
                 raise ValueError("snapshot is outside HA www and media folders")
@@ -396,6 +498,8 @@ class CameraView(HomeAssistantView):
                 image = await camera.async_get_image(hass, entity_id, timeout=6, width=640)
             except (HomeAssistantError, TimeoutError):
                 raise web.HTTPServiceUnavailable from None
+            if not image.content.startswith((b"\xff\xd8", b"\x89PNG")):
+                raise web.HTTPServiceUnavailable
             return web.Response(body=image.content, content_type=image.content_type,
                                 headers={"Cache-Control": "no-store"})
         if mode != "live":
@@ -410,10 +514,15 @@ class CameraView(HomeAssistantView):
             async with asyncio.timeout(8):
                 source = await camera.async_get_stream_source(hass, entity_id)
         except (TimeoutError, HomeAssistantError):
-            raise web.HTTPServiceUnavailable from None
+            source = None
         if not source or urlsplit(source).scheme not in ("rtsp", "rtsps", "rtmp", "rtmps", "http", "https"):
+            source = device.fallback(entity_id)
+        if not source:
             raise web.HTTPServiceUnavailable
-        ws = web.WebSocketResponse(heartbeat=15, max_msg_size=512)
+        multipart = request.headers.get("Accept") == "multipart/x-mixed-replace"
+        ws = (web.StreamResponse(headers={"Content-Type": "multipart/x-mixed-replace; boundary=frame",
+                                          "Cache-Control": "no-store"}) if multipart
+              else web.WebSocketResponse(heartbeat=15, max_msg_size=512))
         await ws.prepare(request)
         command = ["ffmpeg", "-nostdin", "-loglevel", "error"]
         if source.startswith(("rtsp://", "rtsps://")):
@@ -423,7 +532,11 @@ class CameraView(HomeAssistantView):
         command += ["-i", source, "-an", "-vf", "fps=8,scale=640:-2", "-c:v", "mjpeg",
                     "-q:v", "5", "-threads", "1", "-f", "image2pipe", "pipe:1"]
         process = None
-        listener = asyncio.create_task(ws.receive())
+        async def disconnected():
+            while request.transport and not request.transport.is_closing():
+                await asyncio.sleep(.25)
+
+        listener = asyncio.create_task(disconnected() if multipart else ws.receive())
         next_frame = None
         try:
             process = await asyncio.create_subprocess_exec(
@@ -436,7 +549,12 @@ class CameraView(HomeAssistantView):
                                              return_when=asyncio.FIRST_COMPLETED)
                 if listener in done or next_frame not in done:
                     break
-                await ws.send_bytes(next_frame.result())
+                frame = next_frame.result()
+                if multipart:
+                    header = f"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: {len(frame)}\r\n\r\n"
+                    await ws.write(header.encode() + frame + b"\r\n")
+                else:
+                    await ws.send_bytes(frame)
                 next_frame = None
         except (StopAsyncIteration, OSError, ConnectionError):
             pass
@@ -451,7 +569,8 @@ class CameraView(HomeAssistantView):
                 except ProcessLookupError:
                     pass
                 await process.communicate()
-            await ws.close()
+            if not multipart:
+                await ws.close()
         return ws
 
 
