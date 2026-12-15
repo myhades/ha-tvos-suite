@@ -5,15 +5,14 @@ notify:
         device:
           integration: tvos_suite
     title:
+      required: true
       selector:
         text:
     content:
-      required: true
       selector:
         text:
           multiline: true
     icon:
-      default: bell.fill
       selector:
         text:
     duration:
@@ -24,6 +23,10 @@ notify:
           max: 300
           unit_of_measurement: s
           mode: box
+    multiline:
+      default: false
+      selector:
+        boolean:
 doorbell:
   fields:
     device_id:

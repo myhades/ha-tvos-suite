@@ -35,6 +35,15 @@ API = "/api/tvos_suite/cameras"
 CAMERAS = "cameras"
 MAX_CAMERAS = 9
 SCENES = "scenes"
+# Single actions with an entity target and no required user parameters.
+# Never infer turn_on from a switch or accept a service name from the TV.
+SCENE_ACTIONS = {
+    "scene": "turn_on",
+    "script": "turn_on",
+    "button": "press",
+    "input_button": "press",
+    "automation": "trigger",
+}
 WEATHER = "weather"
 NEARBY_ACCESSORIES = "nearby_accessories"
 MAX_SNAPSHOT = 4 * 1024 * 1024
@@ -83,10 +92,11 @@ def accessory_type(state, entity_id):
     return domain if domain in ("light", "fan", "humidifier", "air_purifier") else "switch"
 
 NOTIFY = vol.Schema({
-    vol.Optional("title", default=""): vol.All(cv.string, vol.Length(max=128)),
-    vol.Required("content"): vol.All(cv.string, vol.Length(min=1, max=512)),
-    vol.Optional("icon", default="bell.fill"): vol.All(cv.string, vol.Length(max=80)),
+    vol.Required("title"): vol.All(cv.string, str.strip, vol.Length(min=1, max=128)),
+    vol.Optional("content", default=""): vol.All(vol.DefaultTo(""), cv.string, str.strip, vol.Length(max=512)),
+    vol.Optional("icon", default=""): vol.All(vol.DefaultTo(""), cv.string, str.strip, vol.Length(max=80)),
     vol.Optional("duration", default=10): vol.All(vol.Coerce(int), vol.Range(min=1, max=300)),
+    vol.Optional("multiline", default=False): cv.boolean,
     vol.Optional("device_id"): cv.string,
 })
 DOORBELL = vol.Schema({
@@ -262,6 +272,18 @@ class PairedDevice:
             })
             self.retry_config = False
 
+    async def activate_scene(self, hass, entity_id):
+        if not isinstance(entity_id, str) or entity_id not in self.exposed_scenes:
+            return
+        domain = entity_id.partition(".")[0]
+        service = SCENE_ACTIONS.get(domain)
+        if not service or hass.states.get(entity_id) is None:
+            return
+        data = {"entity_id": entity_id}
+        if domain == "automation":
+            data["skip_condition"] = False
+        await hass.services.async_call(domain, service, data, blocking=domain == "scene")
+
     async def toggle_accessory(self, hass, action):
         entity_id = action.get("entity_id")
         if entity_id not in self.nearby(action.get("camera_id")):
@@ -287,11 +309,8 @@ class PairedDevice:
                         try:
                             if action.get("type") == "accessory":
                                 await self.toggle_accessory(hass, action)
-                            elif action.get("type") == "scene" and entity in self.exposed_scenes:
-                                domain = entity.split(".", 1)[0]
-                                if domain in ("scene", "script"):
-                                    await hass.services.async_call(domain, "turn_on", {"entity_id": entity},
-                                                                   blocking=domain == "scene")
+                            elif action.get("type") == "scene":
+                                await self.activate_scene(hass, entity)
                         except HomeAssistantError as error:
                             _LOGGER.warning("Could not activate exposed entity: %s", error)
             except DeviceError as error:
@@ -334,7 +353,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
     async def notify(call: ServiceCall):
         await send(selected(call), "notify",
-                   {key: call.data[key] for key in ("title", "content", "icon", "duration")})
+                   {key: call.data[key] for key in ("title", "content", "icon", "duration", "multiline")})
 
     async def doorbell(call: ServiceCall):
         device = selected(call)

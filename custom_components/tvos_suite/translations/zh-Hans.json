@@ -28,7 +28,7 @@
         "title": "公开实体",
         "description": "这台设备只能使用你在此处选择的实体。",
         "data": {
-          "scenes": "场景和脚本",
+          "scenes": "场景、脚本、按钮和自动化",
           "cameras": "摄像头",
           "weather": "天气"
         }
@@ -54,6 +54,7 @@
       "cannot_connect": "无法连接到 tvOS Suite。",
       "pairing_busy": "设备上已有配对请求正在等待确认。",
       "invalid_code": "输入设备上显示的六位代码。",
+      "invalid_scene": "请选择场景、脚本、按钮或自动化。",
       "too_many_cameras": "最多可选择 9 个摄像头。",
       "invalid_accessory": "请选择支持开关控制的配件。",
       "invalid_stream": "请输入流名称，不要输入完整网址。"
@@ -73,7 +74,7 @@
       "init": {
         "title": "已公开的实体",
         "data": {
-          "scenes": "场景和脚本",
+          "scenes": "场景、脚本、按钮和自动化",
           "cameras": "摄像头",
           "weather": "天气"
         }
@@ -88,6 +89,7 @@
       }
     },
     "error": {
+      "invalid_scene": "请选择场景、脚本、按钮或自动化。",
       "too_many_cameras": "最多可选择 9 个摄像头。",
       "invalid_accessory": "请选择支持开关控制的配件。",
       "invalid_stream": "请输入流名称，不要输入完整网址。"
@@ -104,19 +106,23 @@
         },
         "title": {
           "name": "标题",
-          "description": "显示在正文上方。留空时只显示正文。"
+          "description": "通知的标题。"
         },
         "content": {
-          "name": "内容",
-          "description": "要显示的文字。"
+          "name": "正文",
+          "description": "显示在标题下方。留空时只显示标题。"
         },
         "icon": {
           "name": "图标",
-          "description": "图标名称或 Unicode 图形。"
+          "description": "输入 SF Symbols 名称。留空或设备上没有此图标时，显示家庭图标。"
         },
         "duration": {
           "name": "时长",
           "description": "通知在屏幕上停留的时间。"
+        },
+        "multiline": {
+          "name": "多行",
+          "description": "长正文自动换行。关闭时，长正文单行滚动显示。"
         }
       }
     },

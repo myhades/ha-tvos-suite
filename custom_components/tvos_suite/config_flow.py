@@ -17,7 +17,7 @@ from homeassistant.const import CONF_HOST, CONF_PORT
 from homeassistant.helpers import selector
 
 from . import (
-    CAMERAS, DEFAULT_PORT, DOMAIN, MAX_CAMERAS, NEARBY_ACCESSORIES, SCENES, WEATHER,
+    CAMERAS, DEFAULT_PORT, DOMAIN, MAX_CAMERAS, NEARBY_ACCESSORIES, SCENES, SCENE_ACTIONS, WEATHER,
     DeviceError, Receiver, fingerprint, is_power_accessory,
 )
 
@@ -40,6 +40,11 @@ class NearbyAccessorySteps:
 
     async def start_accessories(self, user_input, current, step_id):
         self.entities = {key: list(dict.fromkeys(user_input.get(key, ()))) for key in (SCENES, CAMERAS)}
+        if any(entity.partition(".")[0] not in SCENE_ACTIONS for entity in self.entities[SCENES]):
+            return self.async_show_form(
+                step_id=step_id, data_schema=entities_schema(user_input),
+                errors={SCENES: "invalid_scene"},
+            )
         if len(self.entities[CAMERAS]) > MAX_CAMERAS:
             return self.async_show_form(
                 step_id=step_id, data_schema=entities_schema(user_input),
@@ -267,7 +272,7 @@ class TvOSSuiteConfigFlow(NearbyAccessorySteps, config_entries.ConfigFlow, domai
 def entities_schema(current):
     return vol.Schema({
         vol.Optional(SCENES, default=current.get(SCENES, [])): selector.EntitySelector(
-            selector.EntitySelectorConfig(domain=["scene", "script"], multiple=True)),
+            selector.EntitySelectorConfig(domain=list(SCENE_ACTIONS), multiple=True)),
         vol.Optional(CAMERAS, default=current.get(CAMERAS, [])): selector.EntitySelector(
             selector.EntitySelectorConfig(domain="camera", multiple=True)),
         vol.Optional(WEATHER, description={"suggested_value": current[WEATHER]} if current.get(WEATHER) else {}):

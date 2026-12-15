@@ -28,7 +28,7 @@
         "title": "Expose entities",
         "description": "These are the only entities this device can access.",
         "data": {
-          "scenes": "Scenes and scripts",
+          "scenes": "Scenes, scripts, buttons, and automations",
           "cameras": "Cameras",
           "weather": "Weather"
         }
@@ -54,6 +54,7 @@
       "cannot_connect": "Could not connect to tvOS Suite.",
       "pairing_busy": "A pairing request is already open. Try again when it closes.",
       "invalid_code": "Enter the six-digit code shown on the device.",
+      "invalid_scene": "Select a scene, script, button, or automation.",
       "too_many_cameras": "Select up to 9 cameras.",
       "invalid_accessory": "Choose accessories that support turning on and off.",
       "invalid_stream": "Enter a stream name without a URL."
@@ -73,7 +74,7 @@
       "init": {
         "title": "Exposed entities",
         "data": {
-          "scenes": "Scenes and scripts",
+          "scenes": "Scenes, scripts, buttons, and automations",
           "cameras": "Cameras",
           "weather": "Weather"
         }
@@ -88,6 +89,7 @@
       }
     },
     "error": {
+      "invalid_scene": "Select a scene, script, button, or automation.",
       "too_many_cameras": "Select up to 9 cameras.",
       "invalid_accessory": "Choose accessories that support turning on and off.",
       "invalid_stream": "Enter a stream name without a URL."
@@ -104,19 +106,23 @@
         },
         "title": {
           "name": "Title",
-          "description": "Shown above the message. Leave blank to show only the message."
+          "description": "The notification title."
         },
         "content": {
           "name": "Content",
-          "description": "The notification text."
+          "description": "Appears below the title. Leave blank to show only the title."
         },
         "icon": {
           "name": "Icon",
-          "description": "An SF Symbols name."
+          "description": "Enter an SF Symbols name. A blank or unavailable icon defaults to the Home icon."
         },
         "duration": {
           "name": "Duration",
           "description": "How long the notification remains on screen."
+        },
+        "multiline": {
+          "name": "Multiline",
+          "description": "Wrap long messages. When off, long messages scroll on one line."
         }
       }
     },
