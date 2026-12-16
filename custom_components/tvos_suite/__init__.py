@@ -205,6 +205,7 @@ class PairedDevice:
     def watch_config(self, hass):
         entities = {entity for camera_id in self.exposed_cameras for entity in self.nearby(camera_id)}
         weather_id = self.entry.options.get(WEATHER)
+        entities.update(self.exposed_cameras)
         entities.add("sun.sun")
         if weather_id:
             entities.add(weather_id)
@@ -216,6 +217,8 @@ class PairedDevice:
             def relevant(state):
                 if not state:
                     return None
+                if entity_id in self.exposed_cameras:
+                    return state.state == "unavailable", state.name
                 if entity_id == "sun.sun":
                     return state.state, state.attributes.get("next_rising"), state.attributes.get("next_setting")
                 if entity_id == weather_id:
@@ -260,7 +263,10 @@ class PairedDevice:
     async def send_catalog(self, hass):
         def describe(entity_id):
             state = hass.states.get(entity_id)
-            return {"id": entity_id, "title": state.name if state else entity_id}
+            result = {"id": entity_id, "title": state.name if state else entity_id}
+            if entity_id.startswith("camera.") and (state is None or state.state == "unavailable"):
+                result["available"] = False
+            return result
         async with self.catalog_lock:
             await self.receiver.request("config", {
                 "cameras": [describe(e) | self.urls(e) | {
@@ -272,17 +278,30 @@ class PairedDevice:
             })
             self.retry_config = False
 
-    async def activate_scene(self, hass, entity_id):
-        if not isinstance(entity_id, str) or entity_id not in self.exposed_scenes:
-            return
-        domain = entity_id.partition(".")[0]
-        service = SCENE_ACTIONS.get(domain)
-        if not service or hass.states.get(entity_id) is None:
-            return
-        data = {"entity_id": entity_id}
-        if domain == "automation":
-            data["skip_condition"] = False
-        await hass.services.async_call(domain, service, data, blocking=domain == "scene")
+    async def activate_scene(self, hass, action):
+        entity_id = action.get("entity_id")
+        request_id = action.get("request_id")
+        ok = False
+        try:
+            if not isinstance(entity_id, str) or entity_id not in self.exposed_scenes:
+                return
+            domain = entity_id.partition(".")[0]
+            service = SCENE_ACTIONS.get(domain)
+            state = hass.states.get(entity_id)
+            if not service or state is None or state.state == "unavailable":
+                return
+            data = {"entity_id": entity_id}
+            if domain == "automation":
+                data["skip_condition"] = False
+            # Wait for the service, not for the end of a script started via script.turn_on.
+            await hass.services.async_call(domain, service, data, blocking=True)
+            ok = True
+        except (HomeAssistantError, ValueError, OSError, TimeoutError) as error:
+            _LOGGER.warning("Scene action failed for %s: %s", entity_id, error)
+        finally:
+            if request_id:
+                with suppress(DeviceError, aiohttp.ClientError, OSError, TimeoutError):
+                    await self.receiver.request("scene-result", {"request_id": request_id, "ok": ok})
 
     async def toggle_accessory(self, hass, action):
         entity_id = action.get("entity_id")
@@ -310,7 +329,9 @@ class PairedDevice:
                             if action.get("type") == "accessory":
                                 await self.toggle_accessory(hass, action)
                             elif action.get("type") == "scene":
-                                await self.activate_scene(hass, entity)
+                                self.entry.async_create_background_task(
+                                    hass, self.activate_scene(hass, action), f"{DOMAIN}_scene_{entity}"
+                                )
                         except HomeAssistantError as error:
                             _LOGGER.warning("Could not activate exposed entity: %s", error)
             except DeviceError as error:
